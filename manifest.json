@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Job Filter - Sponsorship",
+  "version": "0.0.1",
+  "description": "Flags job listings by visa-sponsorship signals. Read-only, client-side only.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.linkedin.com/*"],
+      "js": ["src/adapters/linkedin.js", "src/content/main.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
