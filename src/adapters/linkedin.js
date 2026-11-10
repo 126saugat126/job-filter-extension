@@ -69,7 +69,18 @@
     name: 'linkedin',
     selectors: SELECTORS,
     isActive: () => location.hostname === 'www.linkedin.com' && location.pathname.startsWith('/jobs'),
-    getCurrentJobId: () => new URLSearchParams(location.search).get('currentJobId'),
+    // Search/collections pages use ?currentJobId=123; a direct job page uses /jobs/view/123/.
+    getCurrentJobId: () => {
+      const fromParam = new URLSearchParams(location.search).get('currentJobId');
+      if (fromParam) return fromParam;
+      const m = location.pathname.match(/\/jobs\/view\/(\d+)/);
+      return m ? m[1] : null;
+    },
+    // innerText (not textContent) respects line breaks and skips hidden nodes, closer to what you see.
+    getDescriptionText: () => {
+      const el = findOne('detailDescription');
+      return el ? el.innerText.trim() : '';
+    },
     findAll,
     findOne,
     healthCheck,

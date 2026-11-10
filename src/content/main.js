@@ -9,9 +9,13 @@
 
   const LOG = '[JobFilter]';
 
+  // Unconditional: proves the script was injected at all, even on non-/jobs pages like the feed.
+  console.log(`${LOG} content script injected on ${location.pathname}`);
+
   const adapter = globalThis.JobFilter?.adapters?.linkedin;
-  if (!adapter) {
-    console.error(`${LOG} LinkedIn adapter missing. Check the "js" order in manifest.json.`);
+  const engine = globalThis.JobFilter?.engine?.sponsorship;
+  if (!adapter || !engine) {
+    console.error(`${LOG} Adapter or engine missing. Check the "js" order in manifest.json.`);
     return;
   }
 
@@ -32,6 +36,88 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // Job detail detection + classification
+  // ---------------------------------------------------------------------------
+
+  const MIN_DESC_LENGTH = 100;   // shorter = skeleton/placeholder still loading
+  const STALE_TIMEOUT_MS = 3000; // after this, accept text even if it equals the previous job's
+  const RECHECK_MS = 400;
+
+  const verdicts = new Map();    // jobId -> verdict (in-memory for now; chrome.storage in Step 3)
+
+  let currentJobId = null;
+  let classifiedJobId = null;    // job whose verdict is already logged for the current view
+  let jobChangedAt = Date.now();
+  let staleText = '';            // description on screen when the job changed (belongs to the OLD job)
+  let lastCandidate = '';        // text seen on the previous check, for the "stopped changing" test
+
+  // Called when currentJobId changes. When you click a new card, LinkedIn swaps the URL first and the
+  // description a moment later, so for a few hundred ms the OLD text sits under the NEW job ID.
+  // Snapshotting it here lets tryClassify ignore it until it actually changes.
+  function onJobChange(jobId) {
+    currentJobId = jobId;
+    jobChangedAt = Date.now();
+    staleText = adapter.getDescriptionText();
+    lastCandidate = '';
+    classifiedJobId = null;
+
+    if (verdicts.has(jobId)) {
+      classifiedJobId = jobId;
+      logVerdict(jobId, verdicts.get(jobId), true);
+      return;
+    }
+    tryClassify();
+  }
+
+  const tryClassify = debounce(() => {
+    if (!adapter.isActive()) return;
+    const jobId = adapter.getCurrentJobId();
+    if (!jobId || jobId === classifiedJobId) return;
+    if (jobId !== currentJobId) return onJobChange(jobId);
+
+    const text = adapter.getDescriptionText();
+
+    // 1. Not rendered yet (or selector is stale; the health check will show which).
+    if (text.length < MIN_DESC_LENGTH) return; // the MutationObserver will call us again when it renders
+
+    // 2. Still showing the previous job's description.
+    if (text === staleText && Date.now() - jobChangedAt < STALE_TIMEOUT_MS) {
+      setTimeout(tryClassify, RECHECK_MS);
+      return;
+    }
+
+    // 3. Still streaming in: require the same text on two consecutive checks.
+    if (text !== lastCandidate) {
+      lastCandidate = text;
+      setTimeout(tryClassify, RECHECK_MS);
+      return;
+    }
+
+    // Stable, fresh, long enough: classify.
+    classifiedJobId = jobId;
+    const verdict = engine.classify(text);
+    verdicts.set(jobId, verdict);
+    logVerdict(jobId, verdict, false, text.length);
+  }, 300, 1500);
+
+  function logVerdict(jobId, verdict, cached, length) {
+    const tag = cached ? ' (cached)' : ` (${length} chars)`;
+    console.groupCollapsed(
+      `${LOG} job ${jobId} -> ${verdict.status.toUpperCase()} [${verdict.action}]${tag} | ${verdict.reason}`
+    );
+    if (verdict.matches.length) {
+      console.table(verdict.matches.map(({ label, category, snippet }) => ({ label, category, snippet })));
+    } else {
+      console.log('No rules matched.');
+    }
+    console.groupEnd();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Navigation + selector health
+  // ---------------------------------------------------------------------------
+
   let announced = false;
   let lastUrl = location.href;
   let lastHealthKey = '';
@@ -45,7 +131,7 @@
     }
 
     const jobId = adapter.getCurrentJobId();
-    if (jobId) console.log(`${LOG} currentJobId = ${jobId}`);
+    if (jobId && jobId !== currentJobId) onJobChange(jobId);
   }
 
   // Logs only when the result changes, so the console stays readable while you scroll.
@@ -66,13 +152,14 @@
 
   // LinkedIn is a single-page app: going from the feed to /jobs uses history.pushState, not a
   // page load, so this script does not re-run. Watching DOM mutations and comparing the URL
-  // catches those in-app navigations, plus new cards from infinite scroll.
+  // catches those in-app navigations, new cards from infinite scroll, and the description rendering.
   const observer = new MutationObserver(() => {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
       onLocation('spa-navigation');
     }
     runHealthCheck();
+    tryClassify();
   });
   observer.observe(document.body, { childList: true, subtree: true });
 
@@ -82,6 +169,10 @@
     lastUrl = location.href;
     onLocation('popstate');
   });
+
+  // Exposed for debugging. Content scripts live in an isolated world, so in DevTools you must pick
+  // the extension's context in the console's context dropdown (top-left, "top" by default) to see it.
+  globalThis.JobFilter.debug = { verdicts, classifyNow: () => engine.classify(adapter.getDescriptionText()) };
 
   onLocation('initial-load');
   runHealthCheck();
