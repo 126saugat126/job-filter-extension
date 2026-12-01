@@ -146,7 +146,11 @@
     console.log(`${LOG} selector health check:`);
     console.table(report);
     if (!report.jobCard.selector) {
-      console.warn(`${LOG} No job cards matched. Selectors may be stale; see src/adapters/linkedin.js`);
+      // Expected on the SDUI layout (/jobs/search-results/) until card support lands in Step 3.
+      console.info(`${LOG} No job cards matched (card selectors are classic-layout only for now).`);
+    }
+    if (!report.detailDescription.selector && adapter.getCurrentJobId()) {
+      console.warn(`${LOG} Job is open but no description found. Selectors may be stale; see src/adapters/linkedin.js`);
     }
   }, 500, 2000);
 
