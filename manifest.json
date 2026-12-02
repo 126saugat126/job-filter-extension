@@ -1,12 +1,24 @@
 {
   "manifest_version": 3,
   "name": "Job Filter - Sponsorship",
-  "version": "0.0.1",
-  "description": "Flags job listings by visa-sponsorship signals. Read-only, client-side only.",
+  "version": "0.1.0",
+  "description": "Flags U.S.-citizenship and visa-sponsorship language in LinkedIn jobs, and searches by minutes since posting. Read-only, client-side only.",
+  "permissions": ["storage", "activeTab"],
+  "action": {
+    "default_title": "Search LinkedIn jobs by time posted",
+    "default_popup": "src/popup/popup.html"
+  },
   "content_scripts": [
     {
       "matches": ["https://www.linkedin.com/*"],
-      "js": ["src/engine/sponsorship.js", "src/adapters/linkedin.js", "src/content/main.js"],
+      "js": [
+        "src/engine/sponsorship.js",
+        "src/engine/timefilter.js",
+        "src/adapters/linkedin.js",
+        "src/content/overlay.js",
+        "src/content/timebar.js",
+        "src/content/main.js"
+      ],
       "run_at": "document_idle"
     }
   ]

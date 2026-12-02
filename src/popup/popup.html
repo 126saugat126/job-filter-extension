@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Job Filter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <!-- MV3 forbids inline <script>, so all behavior lives in popup.js. -->
+  <form id="search-form" novalidate>
+    <h1>Search LinkedIn jobs</h1>
+
+    <label for="keywords">Keywords</label>
+    <input id="keywords" type="text" placeholder="Title, skill, or company" autocomplete="off">
+
+    <label for="location">Location</label>
+    <input id="location" type="text" placeholder="City, state, or country" autocomplete="off">
+
+    <fieldset>
+      <legend>Posted within</legend>
+      <div class="presets">
+        <button type="button" data-seconds="600">10 min</button>
+        <button type="button" data-seconds="1800">30 min</button>
+        <button type="button" data-seconds="3600">1 hr</button>
+        <button type="button" data-seconds="21600">6 hr</button>
+        <button type="button" data-seconds="86400">24 hr</button>
+        <button type="button" data-seconds="0">Any time</button>
+      </div>
+      <div class="custom">
+        <input id="amount" type="number" min="1" step="1" inputmode="numeric" placeholder="Any" aria-label="Amount">
+        <select id="unit" aria-label="Unit">
+          <option value="minutes">minutes</option>
+          <option value="hours">hours</option>
+          <option value="days">days</option>
+        </select>
+      </div>
+    </fieldset>
+
+    <label class="check"><input id="most-recent" type="checkbox" checked> Most recent first</label>
+
+    <p id="summary" class="summary" aria-live="polite"></p>
+    <button id="submit" type="submit" class="primary">Search</button>
+    <p id="target" class="target"></p>
+  </form>
+
+  <script src="../engine/timefilter.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
